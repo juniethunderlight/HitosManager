@@ -1,15 +1,90 @@
-# RoleplayHitos
-An app that manages a roleplay table for a Hitos campaign.
-Used: JavaFX, Maven, Spring.
-This is a java project in progress.
+# HitosManager
 
-## Turn tracker
-Tracks the character's turn.
+Aplicacion web para gestionar una mesa de rol del sistema Hitos, con una API REST en Spring Boot y una interfaz React con TypeScript.
 
-## Console
-Sends messages
+## Requisitos
 
-## Character sheets
-Contains three default characters.
-* Right click on a character: cooperative actions
-* Left click on a character: single actions
+- JDK 25
+- Apache Maven 3.9 o posterior
+- Node.js 24 y npm
+
+La especificacion funcional se conserva en [Requisitos.md](./Requisitos.md).
+
+## Puesta en marcha
+
+Abre el proyecto `HitosManager` en VS Code y abre dos terminales PowerShell desde su carpeta raiz. Necesitas JDK 25, Maven 3.9 o posterior y Node.js 24.
+
+### 1. Iniciar la API
+
+En la primera terminal, inicia Spring Boot. Estos comandos usan las rutas instaladas en este equipo para Java y Maven:
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot'
+$env:Path = "$env:JAVA_HOME\bin;C:\Tools\apache-maven-3.9.11\bin;$env:Path"
+& 'C:\Tools\apache-maven-3.9.11\bin\mvn.cmd' spring-boot:run
+```
+
+Deja esta terminal abierta. La API queda disponible en `http://localhost:8080`.
+
+### 2. Iniciar la interfaz
+
+En la segunda terminal:
+```powershell
+Set-Location frontend
+npm.cmd install
+npm.cmd run dev
+```
+
+`npm.cmd install` solo hace falta la primera vez o cuando cambien las dependencias. Deja esta terminal abierta y abre `http://localhost:5173` en el navegador. Vite reenvia las peticiones `/api` a la API de Spring Boot.
+
+Para apagar los servidores, pulsa `Ctrl+C` en cada terminal.
+
+## Funcionalidad disponible
+
+- Consulta los niveles de campana y sus puntos: `GET /api/campaigns`.
+- Permite seleccionar el nivel de campana y plegar su panel de reglas; solo muestra los datos del nivel activo.
+- Muestra avisos amarillos cuando una ficha supera el maximo por atributo o no coincide con el presupuesto de puntos del nivel seleccionado; permite guardar la ficha y corregirla despues.
+- Guarda las fichas como archivos JSON y permite crear, eliminar y editar personajes y atributos.
+- Presenta las fichas en pestañas y permite crear, eliminar y cambiar el nombre de personajes.
+- Calcula iniciativa, aguante, resistencia, defensa, defensa desprevenido, CAC y DIS.
+- Permite lanzar iniciativa, aguante, una caracteristica o una caracteristica con habilidad desde cada ficha.
+- Lanza tres dados de diez caras ordenados de menor a mayor: `GET /api/dice/roll`. Tambien informa de pifias y criticos.
+- Incluye orden de turnos con iniciar, siguiente y reiniciar.
+- La consola web conserva las ultimas 100 tiradas y acciones de la sesion.
+
+Cada ficha se guarda como un fichero JSON independiente en `data/characters`. Crear, editar o borrar desde la interfaz crea, actualiza o elimina ese fichero; los cambios sobreviven al reinicio de la API. El nivel seleccionado tambien se guarda en `data/campaign.json`. Los turnos y el registro de actividad se guardan en memoria y se reinician al apagarla.
+
+El seguimiento avanzado de iniciativa, las acciones conjuntas y la curacion descritos en `Requisitos.md` siguen pendientes de implementacion.
+
+### Endpoints principales
+
+- `GET /api/campaigns`: lista los niveles disponibles e indica cual esta seleccionado.
+- `PUT /api/campaign`: selecciona el nivel con `{"level":"PEOPLE"}` (tambien `TITANS`, `HEROES` o `PROTAGONISTS`).
+- `GET /api/characters`: lista de fichas.
+- `POST /api/characters`: crea una ficha con nombre.
+- `PUT /api/characters/{id}`: actualiza nombre, caracteristicas y habilidades.
+- `DELETE /api/characters/{id}`: borra la ficha y su fichero JSON.
+- `POST /api/characters/{id}/rolls`: realiza una tirada. Tipos: `INITIATIVE`, `STAMINA`, `CHARACTERISTIC` y `CHARACTERISTIC_AND_SKILL`.
+- `GET /api/turns`, `POST /api/turns/start`, `POST /api/turns/next`, `DELETE /api/turns`: consulta y controla el orden de turnos.
+- `GET /api/events`, `DELETE /api/events`: consulta o limpia la consola de actividad.
+
+## Pruebas y compilacion
+
+Desde la raiz, ejecuta las pruebas de la API:
+
+```powershell
+mvn test
+```
+
+Para comprobar la compilacion del frontend:
+
+```powershell
+cd frontend
+npm run build
+```
+
+## Estructura
+
+- `src/main/java`: API Spring Boot.
+- `src/main/resources`: configuracion de Spring.
+- `src/test/java`: pruebas de la API.
+- `frontend/src`: interfaz React y TypeScript.
