@@ -1,6 +1,8 @@
-# Reglas de Hitos contempladas en el codigo
+# Reglas de [Hitos](https://www.nosolorol.com/hitos) contempladas en el codigo
 
-Este documento describe los elementos y calculos del sistema Hitos que utiliza el proyecto. No pretende ser una descripcion completa del sistema Hitos (Nosolorol) ni sustituir sus reglas oficiales. La gestion de fichas, niveles de campana y turnos se describe en [Fichas.md](./Fichas.md), [NivelPartida.md](./NivelPartida.md) y [Turnos.md](./Turnos.md).
+Este documento describe los elementos y calculos del sistema [Hitos](https://www.nosolorol.com/hitos) (Nosolorol) que utiliza el proyecto. No pretende ser una descripcion completa del sistema ni sustituir sus reglas oficiales.
+
+La gestion de fichas, niveles de campana y turnos se describe en [Fichas.md](./Fichas.md), [NivelPartida.md](./NivelPartida.md) y [Turnos.md](./Turnos.md).
 
 ## Caracteristicas y habilidades
 
@@ -32,6 +34,17 @@ El redondeo es siempre hacia abajo.
 | Defensa desprevenido | Defensa - 2 |
 | CAC | (Fortaleza + Combate) / 4 |
 | DIS | Combate / 4 |
+
+## Nivel de la campaña
+
+El nivel activo determina los presupuestos usados al crear fichas, el maximo recomendado por atributo y el Drama inicial.
+
+| Nivel | Puntos de caracteristicas | Maximo por atributo | Puntos de habilidades | Drama inicial |
+|---|---:|---:|---:|---:|
+| Titanes | 30 | 12 | 50 | 2 |
+| Heroes | 24 | 10 | 40 | 3 |
+| Protagonistas | 18 | 9 | 40 | 4 |
+| Gente | 16 | 7 | 35 | 5 |
 
 ## Tiradas
 
