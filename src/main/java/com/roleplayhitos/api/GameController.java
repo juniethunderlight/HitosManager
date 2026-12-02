@@ -8,8 +8,11 @@ import com.roleplayhitos.api.GameService.CampaignSelectionRequest;
 import com.roleplayhitos.api.GameService.CreateCharacterRequest;
 import com.roleplayhitos.api.GameService.DiceResponse;
 import com.roleplayhitos.api.GameService.EventResponse;
+import com.roleplayhitos.api.GameService.ManualInitiativeRequest;
+import com.roleplayhitos.api.GameService.NextTurnRequest;
 import com.roleplayhitos.api.GameService.RollRequest;
 import com.roleplayhitos.api.GameService.RollResponse;
+import com.roleplayhitos.api.GameService.TurnSetupRequest;
 import com.roleplayhitos.api.GameService.TurnResponse;
 import com.roleplayhitos.api.GameService.UpdateCharacterRequest;
 import jakarta.validation.Valid;
@@ -84,13 +87,25 @@ public class GameController {
     }
 
     @PostMapping("/turns/start")
-    public TurnResponse startTurns() {
-        return gameService.startTurns();
+    public TurnResponse startTurns(@RequestBody(required = false) TurnSetupRequest request) {
+        return gameService.startTurns(request);
     }
 
     @PostMapping("/turns/next")
-    public TurnResponse nextTurn() {
-        return gameService.nextTurn();
+    public TurnResponse nextTurn(@RequestBody(required = false) NextTurnRequest request) {
+        return gameService.nextTurn(request);
+    }
+
+    @PostMapping("/turns/participants/{id}/initiative/roll")
+    public TurnResponse repeatInitiative(@PathVariable String id) {
+        return gameService.repeatInitiative(id);
+    }
+
+    @PutMapping("/turns/participants/{id}/initiative")
+    public TurnResponse setInitiative(
+            @PathVariable String id,
+            @Valid @RequestBody ManualInitiativeRequest request) {
+        return gameService.setInitiative(id, request);
     }
 
     @DeleteMapping("/turns")

@@ -3,10 +3,12 @@ package com.roleplayhitos.api;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -29,6 +31,7 @@ public class GameService {
     private final CampaignSettingsRepository campaignSettingsRepository;
     private final Map<String, CharacterSheet> characters = new LinkedHashMap<>();
     private final List<EventResponse> events = new ArrayList<>();
+    private final Map<String, InitiativeResult> turnInitiatives = new LinkedHashMap<>();
     private List<String> turnOrder = List.of();
     private CampaignLevel campaignLevel;
     private boolean turnsStarted;
@@ -131,8 +134,7 @@ public class GameService {
 
         switch (request.type()) {
             case INITIATIVE -> {
-                base = character.characteristics.get("Reflejos")
-                        + character.characteristics.get("Intelecto") / 2;
+                base = initiativeBase(character);
                 formula = "Iniciativa (" + base + ") + dado central";
             }
             case STAMINA -> {
@@ -169,21 +171,102 @@ public class GameService {
         return toTurnResponse();
     }
 
-    public synchronized TurnResponse startTurns() {
-        if (characters.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Crea al menos una ficha antes de iniciar los turnos.");
+    public synchronized TurnResponse startTurns(TurnSetupRequest request) {
+        List<String> participantIds = request == null
+                ? List.copyOf(characters.keySet())
+                : request.participantIds();
+        if (participantIds == null || participantIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona al menos un personaje para el combate.");
         }
-        turnOrder = List.copyOf(characters.keySet());
+        if (new LinkedHashSet<>(participantIds).size() != participantIds.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se puede seleccionar dos veces el mismo personaje.");
+        }
+
+        Map<String, ManualInitiativeRequest> manualInitiatives = request == null || request.initiatives() == null
+                ? Map.of()
+                : request.initiatives();
+        if (!participantIds.containsAll(manualInitiatives.keySet())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La iniciativa manual debe pertenecer a un participante.");
+        }
+        if (manualInitiatives.values().stream().anyMatch(Objects::isNull)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La iniciativa manual no puede estar vacia.");
+        }
+
+        Map<String, InitiativeResult> newInitiatives = new LinkedHashMap<>();
+        for (String id : participantIds) {
+            CharacterSheet character = findCharacter(id);
+            ManualInitiativeRequest manualInitiative = manualInitiatives.get(id);
+            InitiativeResult initiative = manualInitiative == null
+                    ? rollInitiative(character)
+                    : createManualInitiative(character, manualInitiative);
+            newInitiatives.put(id, initiative);
+        }
+        List<String> newTurnOrder = participantIds.stream()
+                .sorted(Comparator.comparingInt((String id) -> newInitiatives.get(id).total()).reversed())
+                .toList();
+        turnInitiatives.clear();
+        turnInitiatives.putAll(newInitiatives);
+        turnOrder = newTurnOrder;
         currentTurn = 0;
         round = 1;
         turnsStarted = true;
-        addEvent("Turnos iniciados: " + currentCharacter().name);
+        for (String id : participantIds) {
+            addInitiativeEvent(findCharacter(id), turnInitiatives.get(id));
+        }
+        addEvent("Combate iniciado: " + currentCharacter().name + " comienza.");
         return toTurnResponse();
     }
 
-    public synchronized TurnResponse nextTurn() {
+    public synchronized TurnResponse nextTurn(NextTurnRequest request) {
         if (!turnsStarted) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inicia el seguimiento de turnos primero.");
+        }
+        if (request != null && (request.participantId() == null) != (request.initiative() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica el personaje y su iniciativa manual.");
+        }
+        List<String> addedParticipantIds = request == null || request.addParticipantIds() == null
+                ? List.of()
+                : request.addParticipantIds();
+        if (new LinkedHashSet<>(addedParticipantIds).size() != addedParticipantIds.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se puede incorporar dos veces el mismo personaje.");
+        }
+        if (addedParticipantIds.stream().anyMatch(turnOrder::contains)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El personaje ya participa en el combate.");
+        }
+
+        String currentId = currentCharacter().id;
+        CharacterSheet manualCharacter = null;
+        InitiativeResult manualInitiative = null;
+        if (request != null && request.initiative() != null) {
+            manualCharacter = addedParticipantIds.contains(request.participantId())
+                    ? findCharacter(request.participantId())
+                    : findTurnParticipant(request.participantId());
+            manualInitiative = createManualInitiative(manualCharacter, request.initiative());
+        }
+
+        Map<String, InitiativeResult> addedInitiatives = new LinkedHashMap<>();
+        for (String id : addedParticipantIds) {
+            CharacterSheet character = findCharacter(id);
+            InitiativeResult initiative = manualCharacter != null && manualCharacter.id.equals(id)
+                    ? manualInitiative
+                    : rollInitiative(character);
+            addedInitiatives.put(id, initiative);
+        }
+
+        for (Map.Entry<String, InitiativeResult> entry : addedInitiatives.entrySet()) {
+            CharacterSheet character = findCharacter(entry.getKey());
+            turnInitiatives.put(entry.getKey(), entry.getValue());
+            addInitiativeEvent(character, entry.getValue());
+        }
+        if (manualCharacter != null && !addedInitiatives.containsKey(manualCharacter.id)) {
+            turnInitiatives.put(manualCharacter.id, manualInitiative);
+            addInitiativeEvent(manualCharacter, manualInitiative);
+        }
+        if (!addedInitiatives.isEmpty() || manualInitiative != null) {
+            List<String> updatedOrder = new ArrayList<>(turnOrder);
+            updatedOrder.addAll(addedParticipantIds);
+            turnOrder = List.copyOf(updatedOrder);
+            sortTurnOrder(currentId);
         }
         currentTurn++;
         if (currentTurn == turnOrder.size()) {
@@ -194,8 +277,29 @@ public class GameService {
         return toTurnResponse();
     }
 
+    public synchronized TurnResponse repeatInitiative(String id) {
+        CharacterSheet character = findTurnParticipant(id);
+        String currentId = currentCharacter().id;
+        InitiativeResult initiative = rollInitiative(character);
+        turnInitiatives.put(id, initiative);
+        addInitiativeEvent(character, initiative);
+        sortTurnOrder(currentId);
+        return toTurnResponse();
+    }
+
+    public synchronized TurnResponse setInitiative(String id, ManualInitiativeRequest request) {
+        CharacterSheet character = findTurnParticipant(id);
+        String currentId = currentCharacter().id;
+        InitiativeResult initiative = createManualInitiative(character, request);
+        turnInitiatives.put(id, initiative);
+        addInitiativeEvent(character, initiative);
+        sortTurnOrder(currentId);
+        return toTurnResponse();
+    }
+
     public synchronized TurnResponse resetTurns() {
         turnOrder = List.of();
+        turnInitiatives.clear();
         currentTurn = 0;
         round = 0;
         turnsStarted = false;
@@ -242,6 +346,7 @@ public class GameService {
 
     private void removeFromTurnOrder(String id) {
         int removedIndex = turnOrder.indexOf(id);
+        turnInitiatives.remove(id);
         if (removedIndex < 0) {
             return;
         }
@@ -346,6 +451,10 @@ public class GameService {
                 ThreadLocalRandom.current().nextInt(1, 11)
         };
         Arrays.sort(values);
+        return createDiceResponse(values);
+    }
+
+    private DiceResponse createDiceResponse(int[] values) {
         String special = null;
         if (values[0] == 1 && values[1] == 1) {
             special = values[2] == 1 ? "Pifia triple" : "Pifia doble";
@@ -353,6 +462,65 @@ public class GameService {
             special = values[0] == 10 ? "Critico triple" : "Critico doble";
         }
         return new DiceResponse(values[0], values[1], values[2], special);
+    }
+
+    private InitiativeResult rollInitiative(CharacterSheet character) {
+        DiceResponse dice = generateDice();
+        return new InitiativeResult(initiativeBase(character) + dice.center(), dice);
+    }
+
+    private InitiativeResult createManualInitiative(
+            CharacterSheet character,
+            ManualInitiativeRequest request) {
+        if (request == null || (request.total() == null) == (request.dice() == null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Introduce la iniciativa total o los tres resultados de dados.");
+        }
+        if (request.total() != null) {
+            if (request.total() < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La iniciativa total no puede ser negativa.");
+            }
+            return new InitiativeResult(request.total(), null);
+        }
+
+        List<Integer> values = request.dice();
+        if (values.size() != 3 || values.stream().anyMatch(value -> value == null || value < 1 || value > 10)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Introduce exactamente tres resultados entre 1 y 10.");
+        }
+        int[] sortedValues = values.stream().mapToInt(Integer::intValue).sorted().toArray();
+        DiceResponse dice = createDiceResponse(sortedValues);
+        return new InitiativeResult(initiativeBase(character) + dice.center(), dice);
+    }
+
+    private int initiativeBase(CharacterSheet character) {
+        return character.characteristics.get("Reflejos")
+                + character.characteristics.get("Intelecto") / 2;
+    }
+
+    private void addInitiativeEvent(CharacterSheet character, InitiativeResult initiative) {
+        String result = initiative.dice() == null
+                ? initiative.total() + " (introducida manualmente)"
+                : initiative.total() + " (" + formatDice(initiative.dice()) + ")";
+        addEvent("Iniciativa de " + character.name + ": " + result);
+    }
+
+    private CharacterSheet findTurnParticipant(String id) {
+        if (!turnsStarted || !turnOrder.contains(id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "El personaje no participa en el combate actual.");
+        }
+        return findCharacter(id);
+    }
+
+    private void sortTurnOrder(String currentCharacterId) {
+        turnOrder = turnOrder.stream()
+                .sorted(Comparator.comparingInt((String id) -> turnInitiatives.get(id).total()).reversed())
+                .toList();
+        currentTurn = turnOrder.indexOf(currentCharacterId);
     }
 
     private String formatDice(DiceResponse dice) {
@@ -373,7 +541,10 @@ public class GameService {
     private TurnResponse toTurnResponse() {
         List<TurnParticipant> participants = turnOrder.stream()
                 .map(this::findCharacter)
-                .map(character -> new TurnParticipant(character.id, character.name))
+                .map(character -> {
+                    InitiativeResult initiative = turnInitiatives.get(character.id);
+                    return new TurnParticipant(character.id, character.name, initiative.total(), initiative.dice());
+                })
                 .toList();
         return new TurnResponse(turnsStarted, round, currentTurn, participants);
     }
@@ -437,7 +608,21 @@ public class GameService {
     public record EventResponse(Instant createdAt, String message) {
     }
 
-    public record TurnParticipant(String id, String name) {
+    public record ManualInitiativeRequest(Integer total, List<Integer> dice) {
+    }
+
+    public record TurnSetupRequest(
+            List<String> participantIds,
+            Map<String, ManualInitiativeRequest> initiatives) {
+    }
+
+    public record NextTurnRequest(
+            String participantId,
+            ManualInitiativeRequest initiative,
+            List<String> addParticipantIds) {
+    }
+
+    public record TurnParticipant(String id, String name, int initiative, DiceResponse dice) {
     }
 
     public record TurnResponse(
@@ -452,6 +637,9 @@ public class GameService {
         STAMINA,
         CHARACTERISTIC,
         CHARACTERISTIC_AND_SKILL
+    }
+
+    private record InitiativeResult(int total, DiceResponse dice) {
     }
 
     private enum CampaignLevel {

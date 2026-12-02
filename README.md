@@ -4,13 +4,18 @@ Aplicacion web para gestionar una mesa de rol del sistema Hitos, con una API RES
 
 Este proyecto parte de una aplicación de escritorio desarrollada en Java con JavaFX. Con ayuda de GitHub Copilot, la he migrado a una aplicación web con una interfaz en React y TypeScript y una API REST en Spring Boot. La migración toma como referencia el prototipo y los requisitos funcionales originales.
 
-## Requisitos
+## Requisitos tecnicos
 
 - JDK 25
 - Apache Maven 3.9 o posterior
 - Node.js 24 y npm
 
-La especificacion funcional se conserva en [Requisitos.md](./Requisitos.md).
+## Documentacion
+
+- [Reglas del sistema Hitos](./Requirements/Hitos.md)
+- [Funcionamiento de las fichas](./Requirements/Fichas.md)
+- [Niveles de campana](./Requirements/NivelPartida.md)
+- [Turnos y turn tracker](./Requirements/Turnos.md)
 
 ## Puesta en marcha
 
@@ -48,14 +53,17 @@ Para apagar los servidores, pulsa `Ctrl+C` en cada terminal.
 - Guarda las fichas como archivos JSON y permite crear, eliminar y editar personajes y atributos.
 - Presenta las fichas en pestañas y permite crear, eliminar y cambiar el nombre de personajes.
 - Calcula iniciativa, aguante, resistencia, defensa, defensa desprevenido, CAC y DIS.
-- Permite lanzar iniciativa, aguante, una caracteristica o una caracteristica con habilidad desde cada ficha.
+- Permite lanzar aguante, una caracteristica o una caracteristica con habilidad desde cada ficha.
 - Lanza tres dados de diez caras ordenados de menor a mayor: `GET /api/dice/roll`. Tambien informa de pifias y criticos.
-- Incluye orden de turnos con iniciar, siguiente y reiniciar.
+- El turn tracker permite elegir participantes, introducir iniciativas con tres dados o un total, y lanza automaticamente las iniciativas que falten al empezar el combate.
+- Muestra el total y los dados de cada participante; permite repetir o introducir su iniciativa y ajustar manualmente la de cualquier participante antes de avanzar al siguiente turno.
+- Al avanzar, se pueden incorporar personajes que no estaban seleccionados al inicio; los nuevos reciben una tirada automatica.
+- Incluye controles para avanzar y reiniciar el orden de turnos.
 - La consola web conserva las ultimas 100 tiradas y acciones de la sesion.
 
 Cada ficha se guarda como un fichero JSON independiente en `data/characters`. Crear, editar o borrar desde la interfaz crea, actualiza o elimina ese fichero; los cambios sobreviven al reinicio de la API. El nivel seleccionado tambien se guarda en `data/campaign.json`. Los turnos y el registro de actividad se guardan en memoria y se reinician al apagarla.
 
-El seguimiento avanzado de iniciativa, las acciones conjuntas y la curacion descritos en `Requisitos.md` siguen pendientes de implementacion.
+Las acciones conjuntas y la curacion siguen pendientes de implementacion.
 
 ### Endpoints principales
 
@@ -65,8 +73,12 @@ El seguimiento avanzado de iniciativa, las acciones conjuntas y la curacion desc
 - `POST /api/characters`: crea una ficha con nombre.
 - `PUT /api/characters/{id}`: actualiza nombre, caracteristicas y habilidades.
 - `DELETE /api/characters/{id}`: borra la ficha y su fichero JSON.
-- `POST /api/characters/{id}/rolls`: realiza una tirada. Tipos: `INITIATIVE`, `STAMINA`, `CHARACTERISTIC` y `CHARACTERISTIC_AND_SKILL`.
-- `GET /api/turns`, `POST /api/turns/start`, `POST /api/turns/next`, `DELETE /api/turns`: consulta y controla el orden de turnos.
+- `POST /api/characters/{id}/rolls`: realiza una tirada de aguante, caracteristica o caracteristica con habilidad.
+- `GET /api/turns`: consulta el orden y las iniciativas del combate.
+- `POST /api/turns/start`: inicia el combate con `participantIds` e iniciativas manuales opcionales; las restantes se tiran automaticamente.
+- `POST /api/turns/next`: acepta `addParticipantIds` para incorporar personajes y una iniciativa manual opcional antes de avanzar.
+- `POST /api/turns/participants/{id}/initiative/roll` y `PUT /api/turns/participants/{id}/initiative`: repite o introduce la iniciativa de un participante.
+- `DELETE /api/turns`: reinicia el orden de turnos.
 - `GET /api/events`, `DELETE /api/events`: consulta o limpia la consola de actividad.
 
 ## Pruebas y compilacion
@@ -90,3 +102,16 @@ npm run build
 - `src/main/resources`: configuracion de Spring.
 - `src/test/java`: pruebas de la API.
 - `frontend/src`: interfaz React y TypeScript.
+
+
+## Futuras implementaciones
+
+### Acciones conjuntas
+
+Una ficha podra elegir, entre sus acciones, realizar una accion conjunta donde podra elegir a otros personajes para que la ayuden a realizar la tirada.
+
+### Curar personajes
+
+Las fichas implementarán una barra de salud.
+El master podrá curar a un personaje con un click.
+Aparecerá un emergente que preguntara si quiere curar toda su salud o una cifra determinada (introducida en un campo de texto). El personaje se curará dependiendo de lo elegido.
