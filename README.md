@@ -141,3 +141,7 @@ Aparecerá un emergente que preguntara si quiere curar toda su salud o una cifra
 ### Puntos de drama
 
 La ficha llevará un registro de los puntos de drama que un personaje posee y del máximo obtenible según el nivel de la campaña.
+
+### Persistencia y despliegue
+
+Se plantea sustituir el almacenamiento actual en archivos JSON por PostgreSQL, usando Spring Data JPA y Flyway para gestionar el acceso a datos y las migraciones del esquema. También se añadirá Docker Compose para facilitar el arranque del entorno. La migración deberá importar las fichas y la configuración de campaña existentes sin perder los datos.
