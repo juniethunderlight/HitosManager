@@ -115,3 +115,7 @@ Una ficha podra elegir, entre sus acciones, realizar una accion conjunta donde p
 Las fichas implementarán una barra de salud.
 El master podrá curar a un personaje con un click.
 Aparecerá un emergente que preguntara si quiere curar toda su salud o una cifra determinada (introducida en un campo de texto). El personaje se curará dependiendo de lo elegido.
+
+### Puntos de drama
+
+La ficha llevará un registro de los puntos de drama que un personaje posee y del máximo obtenible según el nivel de la campaña.
