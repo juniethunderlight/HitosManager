@@ -8,7 +8,7 @@ Este proyecto parte de una aplicación de escritorio desarrollada en Java con Ja
 
 - JDK 25
 - Apache Maven 3.9 o posterior
-- Node.js 24 y npm
+- Node.js 24 y npm 11
 
 ## Documentacion
 
@@ -19,31 +19,53 @@ Este proyecto parte de una aplicación de escritorio desarrollada en Java con Ja
 
 ## Puesta en marcha
 
-Abre el proyecto `HitosManager` en VS Code y abre dos terminales PowerShell desde su carpeta raiz. Necesitas JDK 25, Maven 3.9 o posterior y Node.js 24.
+Necesitas JDK 25, Apache Maven 3.9 o posterior y Node.js 24 con npm 11. Comprueba que esten instalados y disponibles en `PATH`:
 
-### 1. Iniciar la API
-
-En la primera terminal, inicia Spring Boot. Estos comandos usan las rutas instaladas en este equipo para Java y Maven:
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-25.0.5.103-hotspot'
-$env:Path = "$env:JAVA_HOME\bin;C:\Tools\apache-maven-3.9.11\bin;$env:Path"
-& 'C:\Tools\apache-maven-3.9.11\bin\mvn.cmd' spring-boot:run
+java -version
+mvn -version
+node --version
+npm --version
 ```
 
-Deja esta terminal abierta. La API queda disponible en `http://localhost:8080`.
+### Primera vez (o cuando cambien las dependencias)
 
-### 2. Iniciar la interfaz
+Maven descarga las dependencias de la API al compilarla o iniciarla. Para instalar las dependencias de la interfaz, abre una terminal PowerShell en la raiz del proyecto y ejecuta:
 
-En la segunda terminal:
 ```powershell
 Set-Location frontend
-npm.cmd install
-npm.cmd run dev
+npm install
 ```
 
-`npm.cmd install` solo hace falta la primera vez o cuando cambien las dependencias. Deja esta terminal abierta y abre `http://localhost:5173` en el navegador. Vite reenvia las peticiones `/api` a la API de Spring Boot.
+### Cada vez que abras el proyecto
 
-Para apagar los servidores, pulsa `Ctrl+C` en cada terminal.
+Abre la carpeta `HitosManager` en VS Code y abre dos terminales PowerShell en la raiz del proyecto. Deja cada servidor ejecutandose en su propia terminal.
+
+En la primera terminal, inicia la API:
+
+```powershell
+mvn spring-boot:run
+```
+
+La API queda disponible en `http://localhost:8080`.
+
+En la segunda terminal, inicia la interfaz:
+
+```powershell
+Set-Location frontend
+npm run dev
+```
+
+Abre `http://localhost:5173` en el navegador. Vite reenvia las peticiones `/api` a la API de Spring Boot. Para apagar los servidores, pulsa `Ctrl+C` en cada terminal.
+
+Si Vite indica `Found another Vite dev process`, significa que el frontend ya se encuentra ejecutandose. En ese caso no debes iniciar otro servidor:
+
+1. Abre `http://127.0.0.1:5173` o `http://localhost:5173`.
+2. Si quieres reiniciar el servidor, pulsa `Ctrl+C` en la terminal donde estaba ejecutandose Vite y vuelve a ejecutar `npm run dev`.
+
+No necesitas activar un entorno virtual de Python para ejecutar HitosManager. El entorno anterior corresponde a otro proyecto y no afecta a Maven ni a Vite.
+
+Las fichas y el nivel de campana se conservan al cerrar la aplicacion. El combate y el registro de actividad se guardan en memoria, asi que se reinician al apagar la API; para seguir una partida, inicia un combate nuevo al volver a abrir el proyecto.
 
 ## Funcionalidad disponible
 
