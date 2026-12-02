@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -251,6 +252,126 @@ class GameControllerTest {
         } finally {
             mockMvc.perform(delete("/api/turns"));
             mockMvc.perform(delete("/api/characters/" + id)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void startsOnlySelectedParticipantsAndUsesManualInitiative() throws Exception {
+        String firstId = createCharacter("First initiative test");
+        String secondId = createCharacter("Second initiative test");
+        try {
+            mockMvc.perform(post("/api/turns/start")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "participantIds", List.of(firstId, secondId),
+                                    "initiatives", Map.of(
+                                            firstId, Map.of("dice", List.of(3, 3, 3)),
+                                            secondId, Map.of("total", 20))))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.participants", hasSize(2)))
+                    .andExpect(jsonPath("$.participants[0].id").value(secondId))
+                    .andExpect(jsonPath("$.participants[0].initiative").value(20))
+                    .andExpect(jsonPath("$.participants[0].dice").doesNotExist())
+                    .andExpect(jsonPath("$.participants[1].id").value(firstId))
+                    .andExpect(jsonPath("$.participants[1].initiative").value(9))
+                    .andExpect(jsonPath("$.participants[1].dice.minimum").value(3))
+                    .andExpect(jsonPath("$.participants[1].dice.center").value(3))
+                    .andExpect(jsonPath("$.participants[1].dice.maximum").value(3));
+        } finally {
+            mockMvc.perform(delete("/api/turns"));
+            mockMvc.perform(delete("/api/characters/" + firstId)).andExpect(status().isOk());
+            mockMvc.perform(delete("/api/characters/" + secondId)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void manualInitiativeCanReorderAndAdvanceTheTurn() throws Exception {
+        String firstId = createCharacter("Current initiative test");
+        String secondId = createCharacter("Next initiative test");
+        try {
+            mockMvc.perform(post("/api/turns/start")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "participantIds", List.of(firstId, secondId),
+                                    "initiatives", Map.of(
+                                            firstId, Map.of("total", 20),
+                                            secondId, Map.of("total", 10))))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.participants[0].id").value(firstId));
+
+            mockMvc.perform(post("/api/turns/next")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "participantId", secondId,
+                                    "initiative", Map.of("total", 30)))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.round").value(2))
+                    .andExpect(jsonPath("$.currentTurn").value(0))
+                    .andExpect(jsonPath("$.participants[0].id").value(secondId))
+                    .andExpect(jsonPath("$.participants[0].initiative").value(30));
+
+            mockMvc.perform(post("/api/turns/participants/" + firstId + "/initiative/roll"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.participants[0].id").value(secondId))
+                    .andExpect(jsonPath("$.participants[1].dice.minimum").exists());
+
+            mockMvc.perform(put("/api/turns/participants/" + firstId + "/initiative")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of("total", 40))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.participants[0].id").value(firstId))
+                    .andExpect(jsonPath("$.participants[0].initiative").value(40));
+        } finally {
+            mockMvc.perform(delete("/api/turns"));
+            mockMvc.perform(delete("/api/characters/" + firstId)).andExpect(status().isOk());
+            mockMvc.perform(delete("/api/characters/" + secondId)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void rejectsManualInitiativeWithIncompleteDice() throws Exception {
+        String id = createCharacter("Incomplete dice test");
+        try {
+            Map<String, Object> request = Map.of(
+                    "participantIds", List.of(id),
+                    "initiatives", Map.of(id, Map.of("dice", List.of(3, 3))));
+            mockMvc.perform(post("/api/turns/start")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            mockMvc.perform(delete("/api/turns"));
+            mockMvc.perform(delete("/api/characters/" + id)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void addsSelectedCharacterWhenAdvancingTurn() throws Exception {
+        String currentId = createCharacter("Current combat participant");
+        String addedId = createCharacter("Added combat participant");
+        try {
+            mockMvc.perform(post("/api/turns/start")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "participantIds", List.of(currentId),
+                                    "initiatives", Map.of(currentId, Map.of("total", 100))))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.participants", hasSize(1)));
+
+            mockMvc.perform(post("/api/turns/next")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "addParticipantIds", List.of(addedId)))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.participants", hasSize(2)))
+                    .andExpect(jsonPath("$.participants[0].id").value(currentId))
+                    .andExpect(jsonPath("$.participants[1].id").value(addedId))
+                    .andExpect(jsonPath("$.participants[1].dice.minimum").exists())
+                    .andExpect(jsonPath("$.currentTurn").value(1));
+        } finally {
+            mockMvc.perform(delete("/api/turns"));
+            mockMvc.perform(delete("/api/characters/" + currentId)).andExpect(status().isOk());
+            mockMvc.perform(delete("/api/characters/" + addedId)).andExpect(status().isOk());
         }
     }
 

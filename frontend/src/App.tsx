@@ -34,7 +34,7 @@ type Character = {
   skillPoints: number
 }
 
-type RollType = 'INITIATIVE' | 'STAMINA' | 'CHARACTERISTIC' | 'CHARACTERISTIC_AND_SKILL'
+type RollType = 'STAMINA' | 'CHARACTERISTIC' | 'CHARACTERISTIC_AND_SKILL'
 type RollRequest = { type: RollType; characteristic?: string; skill?: string }
 type RollResponse = {
   characterName: string
@@ -45,13 +45,29 @@ type RollResponse = {
   message: string
 }
 type GameEvent = { createdAt: string; message: string }
-type TurnParticipant = { id: string; name: string }
+type TurnParticipant = {
+  id: string
+  name: string
+  initiative: number
+  dice: DiceResult | null
+}
 type TurnState = {
   started: boolean
   round: number
   currentTurn: number
   participants: TurnParticipant[]
 }
+type ManualInitiativeRequest = { total?: number; dice?: number[] }
+type InitiativeDraft = {
+  mode: 'dice' | 'total'
+  total: string
+  dice: [string, string, string]
+}
+type TurnDialog =
+  | { kind: 'setup' }
+  | { kind: 'manual'; participant: TurnParticipant }
+  | { kind: 'next' }
+  | null
 type AttributeGroup = 'characteristics' | 'skills'
 
 const characteristics = ['Fortaleza', 'Voluntad', 'Reflejos', 'Intelecto']
@@ -88,6 +104,29 @@ function getErrorMessage(reason: unknown, fallback: string) {
 function syncDialog(dialog: HTMLDialogElement | null, shouldOpen: boolean) {
   if (shouldOpen && dialog && !dialog.open) dialog.showModal()
   if (!shouldOpen && dialog?.open) dialog.close()
+}
+
+function emptyInitiativeDraft(): InitiativeDraft {
+  return { mode: 'dice', total: '', dice: ['', '', ''] }
+}
+
+function parseInitiativeDraft(draft: InitiativeDraft): ManualInitiativeRequest | undefined {
+  if (draft.mode === 'total') {
+    if (!draft.total.trim()) return undefined
+    const total = Number(draft.total)
+    if (!Number.isSafeInteger(total) || total < 0) {
+      throw new Error('La iniciativa total debe ser un entero no negativo.')
+    }
+    return { total }
+  }
+
+  if (draft.dice.every((value) => !value.trim())) return undefined
+  const dice = draft.dice.map(Number)
+  if (draft.dice.some((value) => !value.trim())
+      || dice.some((value) => !Number.isInteger(value) || value < 1 || value > 10)) {
+    throw new Error('Introduce los tres resultados de dados, cada uno entre 1 y 10.')
+  }
+  return { dice }
 }
 
 function getPointWarnings(character: Character) {
@@ -156,6 +195,14 @@ function App() {
   const [events, setEvents] = useState<GameEvent[]>([])
   const [dice, setDice] = useState<DiceResult | null>(null)
   const [rolls, setRolls] = useState<Record<string, RollResponse>>({})
+  const [turnDialog, setTurnDialog] = useState<TurnDialog>(null)
+  const [setupParticipantIds, setSetupParticipantIds] = useState<Set<string>>(new Set())
+  const [setupInitiatives, setSetupInitiatives] =
+    useState<Record<string, InitiativeDraft>>({})
+  const [initiativeDraft, setInitiativeDraft] =
+    useState<InitiativeDraft>(emptyInitiativeDraft)
+  const [nextInitiativeParticipantId, setNextInitiativeParticipantId] = useState('')
+  const [additionalParticipantIds, setAdditionalParticipantIds] = useState<Set<string>>(new Set())
   const [dirtyCharacters, setDirtyCharacters] = useState<Set<string>>(new Set())
   const [busyCharacter, setBusyCharacter] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -164,6 +211,7 @@ function App() {
   const [characterToDelete, setCharacterToDelete] = useState<Character | null>(null)
   const createDialogRef = useRef<HTMLDialogElement>(null)
   const deleteDialogRef = useRef<HTMLDialogElement>(null)
+  const turnDialogRef = useRef<HTMLDialogElement>(null)
 
   async function refreshEvents() {
     setEvents(await request<GameEvent[]>('/api/events'))
@@ -202,6 +250,10 @@ function App() {
   useEffect(() => {
     syncDialog(deleteDialogRef.current, characterToDelete !== null)
   }, [characterToDelete])
+
+  useEffect(() => {
+    syncDialog(turnDialogRef.current, turnDialog !== null)
+  }, [turnDialog])
 
   const activeCampaign = campaigns.find((campaign) => campaign.selected)
 
@@ -242,6 +294,7 @@ function App() {
         next.delete(saved.id)
         return next
       })
+      setTurns(await request<TurnState>('/api/turns'))
       await refreshEvents()
     } catch (reason) {
       setError(getErrorMessage(reason, 'No se pudo guardar la ficha.'))
@@ -349,15 +402,146 @@ function App() {
     }
   }
 
-  async function changeTurns(action: 'start' | 'next' | 'reset') {
+  function openCombatDialog() {
     setError('')
-    const url = action === 'reset' ? '/api/turns' : `/api/turns/${action}`
-    const method = action === 'reset' ? 'DELETE' : 'POST'
+    setSetupParticipantIds(new Set(charactersData.map((character) => character.id)))
+    setSetupInitiatives({})
+    setTurnDialog({ kind: 'setup' })
+  }
+
+  function toggleSetupParticipant(id: string, selected: boolean) {
+    setSetupParticipantIds((current) => {
+      const next = new Set(current)
+      if (selected) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  function toggleSetupManualInitiative(id: string, enabled: boolean) {
+    setSetupInitiatives((current) => {
+      const next = { ...current }
+      if (enabled) next[id] = emptyInitiativeDraft()
+      else delete next[id]
+      return next
+    })
+  }
+
+  function updateSetupInitiative(id: string, draft: InitiativeDraft) {
+    setSetupInitiatives((current) => ({ ...current, [id]: draft }))
+  }
+
+  async function startCombat() {
+    setError('')
     try {
-      setTurns(await request<TurnState>(url, { method }))
+      const initiatives: Record<string, ManualInitiativeRequest> = {}
+      for (const id of setupParticipantIds) {
+        const draft = setupInitiatives[id]
+        if (!draft) continue
+        const initiative = parseInitiativeDraft(draft)
+        if (!initiative) throw new Error('Completa la iniciativa manual o desactívala.')
+        initiatives[id] = initiative
+      }
+      const updatedTurns = await request<TurnState>('/api/turns/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          participantIds: [...setupParticipantIds],
+          initiatives,
+        }),
+      })
+      setTurns(updatedTurns)
+      setTurnDialog(null)
       await refreshEvents()
     } catch (reason) {
-      setError(getErrorMessage(reason, 'No se pudo actualizar el turno.'))
+      setError(getErrorMessage(reason, 'No se pudo iniciar el combate.'))
+    }
+  }
+
+  async function repeatInitiative(id: string) {
+    setError('')
+    try {
+      setTurns(await request<TurnState>(`/api/turns/participants/${id}/initiative/roll`, {
+        method: 'POST',
+      }))
+      await refreshEvents()
+    } catch (reason) {
+      setError(getErrorMessage(reason, 'No se pudo repetir la iniciativa.'))
+    }
+  }
+
+  function openManualInitiativeDialog(participant: TurnParticipant) {
+    setError('')
+    setInitiativeDraft(emptyInitiativeDraft())
+    setTurnDialog({ kind: 'manual', participant })
+  }
+
+  async function saveManualInitiative() {
+    if (turnDialog?.kind !== 'manual') return
+    setError('')
+    try {
+      const initiative = parseInitiativeDraft(initiativeDraft)
+      if (!initiative) throw new Error('Introduce los resultados de la iniciativa.')
+      setTurns(await request<TurnState>(
+        `/api/turns/participants/${turnDialog.participant.id}/initiative`,
+        { method: 'PUT', body: JSON.stringify(initiative) },
+      ))
+      setTurnDialog(null)
+      await refreshEvents()
+    } catch (reason) {
+      setError(getErrorMessage(reason, 'No se pudo guardar la iniciativa.'))
+    }
+  }
+
+  function openNextTurnDialog() {
+    if (turns.participants.length === 0) return
+    setError('')
+    const nextIndex = (turns.currentTurn + 1) % turns.participants.length
+    setNextInitiativeParticipantId(turns.participants[nextIndex].id)
+    setAdditionalParticipantIds(new Set())
+    setInitiativeDraft(emptyInitiativeDraft())
+    setTurnDialog({ kind: 'next' })
+  }
+
+  function toggleAdditionalParticipant(id: string, selected: boolean) {
+    setAdditionalParticipantIds((current) => {
+      const next = new Set(current)
+      if (selected) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  async function advanceTurn() {
+    setError('')
+    try {
+      const initiative = parseInitiativeDraft(initiativeDraft)
+      const requestBody: {
+        participantId?: string
+        initiative?: ManualInitiativeRequest
+        addParticipantIds: string[]
+      } = { addParticipantIds: [...additionalParticipantIds] }
+      if (initiative) {
+        requestBody.participantId = nextInitiativeParticipantId
+        requestBody.initiative = initiative
+      }
+      setTurns(await request<TurnState>('/api/turns/next', {
+        method: 'POST',
+        body: JSON.stringify(requestBody),
+      }))
+      setTurnDialog(null)
+      await refreshEvents()
+    } catch (reason) {
+      setError(getErrorMessage(reason, 'No se pudo avanzar el turno.'))
+    }
+  }
+
+  async function resetTurns() {
+    setError('')
+    try {
+      setTurns(await request<TurnState>('/api/turns', { method: 'DELETE' }))
+      await refreshEvents()
+    } catch (reason) {
+      setError(getErrorMessage(reason, 'No se pudo reiniciar el turno.'))
     }
   }
 
@@ -376,9 +560,160 @@ function App() {
     ? getMaximumWarning(selectedCharacter, activeCampaign.maximumValue)
     : undefined
   const selectedCharacterWarnings = selectedCharacter ? getPointWarnings(selectedCharacter) : []
+  const availableCombatParticipants = charactersData.filter(
+    (character) => !turns.participants.some((participant) => participant.id === character.id),
+  )
 
   return (
     <main className="app">
+      <dialog
+        aria-labelledby="turn-dialog-title"
+        className="character-dialog turn-dialog"
+        onCancel={(event) => {
+          event.preventDefault()
+          setTurnDialog(null)
+        }}
+        ref={turnDialogRef}
+      >
+        {turnDialog?.kind === 'setup' && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void startCombat()
+            }}
+          >
+            <h2 id="turn-dialog-title">Empezar combate</h2>
+            <p>Selecciona los participantes. Si no introduces una iniciativa, se tirará automáticamente.</p>
+            <ul className="setup-participant-list">
+              {charactersData.map((character) => {
+                const selected = setupParticipantIds.has(character.id)
+                const manualDraft = setupInitiatives[character.id]
+                return (
+                  <li key={character.id}>
+                    <label className="participant-choice">
+                      <input
+                        checked={selected}
+                        onChange={(event) =>
+                          toggleSetupParticipant(character.id, event.target.checked)
+                        }
+                        type="checkbox"
+                      />
+                      <strong>{character.name}</strong>
+                    </label>
+                    {selected && (
+                      <div className="setup-initiative">
+                        <label className="manual-initiative-toggle">
+                          <input
+                            checked={Boolean(manualDraft)}
+                            onChange={(event) =>
+                              toggleSetupManualInitiative(character.id, event.target.checked)
+                            }
+                            type="checkbox"
+                          />
+                          Introducir iniciativa manual
+                        </label>
+                        {manualDraft && (
+                          <InitiativeFields draft={manualDraft} onChange={(draft) =>
+                            updateSetupInitiative(character.id, draft)
+                          } />
+                        )}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            {error && <p className="dialog-error" role="alert">{error}</p>}
+            <div className="dialog-actions">
+              <button
+                className="button-secondary"
+                onClick={() => setTurnDialog(null)}
+                type="button"
+              >
+                Cancelar
+              </button>
+              <button type="submit">Iniciar</button>
+            </div>
+          </form>
+        )}
+        {turnDialog?.kind === 'manual' && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void saveManualInitiative()
+            }}
+          >
+            <h2 id="turn-dialog-title">Introducir iniciativa</h2>
+            <p>Iniciativa de <strong>{turnDialog.participant.name}</strong>.</p>
+            <InitiativeFields draft={initiativeDraft} onChange={setInitiativeDraft} />
+            {error && <p className="dialog-error" role="alert">{error}</p>}
+            <div className="dialog-actions">
+              <button
+                className="button-secondary"
+                onClick={() => setTurnDialog(null)}
+                type="button"
+              >
+                Cancelar
+              </button>
+              <button type="submit">Guardar iniciativa</button>
+            </div>
+          </form>
+        )}
+        {turnDialog?.kind === 'next' && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void advanceTurn()
+            }}
+          >
+            <h2 id="turn-dialog-title">Siguiente turno</h2>
+            <p>Si necesitas, ajusta manualmente la iniciativa de cualquier participante antes de avanzar.</p>
+            <label className="dialog-field" htmlFor="next-initiative-participant">
+              Personaje
+              <select
+                id="next-initiative-participant"
+                onChange={(event) => setNextInitiativeParticipantId(event.target.value)}
+                value={nextInitiativeParticipantId}
+              >
+                {turns.participants.map((participant) => (
+                  <option key={participant.id} value={participant.id}>{participant.name}</option>
+                ))}
+              </select>
+            </label>
+            {availableCombatParticipants.length > 0 && (
+              <fieldset className="available-participants">
+                <legend>Incorporar al combate</legend>
+                <p>Los nuevos participantes recibirán una tirada automática de iniciativa.</p>
+                {availableCombatParticipants.map((character) => (
+                  <label className="participant-choice" key={character.id}>
+                    <input
+                      checked={additionalParticipantIds.has(character.id)}
+                      onChange={(event) =>
+                        toggleAdditionalParticipant(character.id, event.target.checked)
+                      }
+                      type="checkbox"
+                    />
+                    <span>{character.name}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <InitiativeFields draft={initiativeDraft} onChange={setInitiativeDraft} />
+            {error && <p className="dialog-error" role="alert">{error}</p>}
+            <div className="dialog-actions">
+              <button
+                className="button-secondary"
+                onClick={() => setTurnDialog(null)}
+                type="button"
+              >
+                Cancelar
+              </button>
+              <button type="submit">Avanzar turno</button>
+            </div>
+          </form>
+        )}
+      </dialog>
+
       <dialog
         aria-labelledby="create-character-title"
         className="character-dialog"
@@ -628,8 +963,33 @@ function App() {
                     className={index === turns.currentTurn ? 'current-turn' : ''}
                     key={participant.id}
                   >
+                    <div className="turn-participant-actions">
+                      <button
+                        className="text-button turn-action-button"
+                        onClick={() => void repeatInitiative(participant.id)}
+                        type="button"
+                      >
+                        Repetir tirada
+                      </button>
+                      <button
+                        className="text-button turn-action-button"
+                        onClick={() => openManualInitiativeDialog(participant)}
+                        type="button"
+                      >
+                        Introducir
+                      </button>
+                    </div>
                     <span className="turn-number">{index + 1}</span>
-                    <span>{participant.name}</span>
+                    <span className="turn-name">{participant.name}</span>
+                    <span className="turn-initiative">
+                      {participant.initiative}
+                      {participant.dice && (
+                        <small>
+                          ({participant.dice.minimum}, {participant.dice.center}, {participant.dice.maximum})
+                        </small>
+                      )}
+                      {!participant.dice && <small>Manual</small>}
+                    </span>
                     {index === turns.currentTurn && <span className="turn-now">Ahora</span>}
                   </li>
                 ))}
@@ -642,14 +1002,14 @@ function App() {
             )}
             <div className="button-row">
               {!turns.started ? (
-                <button type="button" onClick={() => void changeTurns('start')}>Iniciar</button>
+                <button type="button" onClick={openCombatDialog}>Empezar combate</button>
               ) : (
-                <button type="button" onClick={() => void changeTurns('next')}>Siguiente turno</button>
+                <button type="button" onClick={openNextTurnDialog}>Siguiente turno</button>
               )}
               <button
                 className="button-secondary"
                 type="button"
-                onClick={() => void changeTurns('reset')}
+                onClick={() => void resetTurns()}
               >
                 Reiniciar
               </button>
@@ -681,6 +1041,69 @@ function App() {
   )
 }
 
+function InitiativeFields({
+  draft,
+  onChange,
+}: {
+  draft: InitiativeDraft
+  onChange: (draft: InitiativeDraft) => void
+}) {
+  function updateDie(index: number, value: string) {
+    const dice: InitiativeDraft['dice'] = [
+      draft.dice[0],
+      draft.dice[1],
+      draft.dice[2],
+    ]
+    dice[index] = value
+    onChange({ ...draft, dice })
+  }
+
+  return (
+    <div className="initiative-fields">
+      <label className="dialog-field">
+        Tipo de entrada
+        <select
+          onChange={(event) =>
+            onChange({ ...draft, mode: event.target.value as InitiativeDraft['mode'] })
+          }
+          value={draft.mode}
+        >
+          <option value="dice">Tirada de tres dados (d10)</option>
+          <option value="total">Iniciativa total</option>
+        </select>
+      </label>
+      {draft.mode === 'dice' ? (
+        <div className="initiative-dice-inputs">
+          {draft.dice.map((value, index) => (
+            <label className="dialog-field" key={index}>
+              Dado {index + 1}
+              <input
+                max="10"
+                min="1"
+                onChange={(event) => updateDie(index, event.target.value)}
+                step="1"
+                type="number"
+                value={value}
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <label className="dialog-field">
+          Iniciativa total
+          <input
+            min="0"
+            onChange={(event) => onChange({ ...draft, total: event.target.value })}
+            step="1"
+            type="number"
+            value={draft.total}
+          />
+        </label>
+      )}
+    </div>
+  )
+}
+
 type CharacterCardProps = {
   character: Character
   isDirty: boolean
@@ -702,7 +1125,7 @@ function CharacterCard({
   onSave,
   onRoll,
 }: CharacterCardProps) {
-  const [rollType, setRollType] = useState<RollType>('INITIATIVE')
+  const [rollType, setRollType] = useState<RollType>('STAMINA')
   const [characteristic, setCharacteristic] = useState(characteristics[0])
   const [skill, setSkill] = useState(skills[0])
   const characterPointTotal = sumAttributeValues(character.characteristics)
@@ -763,7 +1186,6 @@ function CharacterCard({
         <label>
           Acción
           <select value={rollType} onChange={(event) => setRollType(event.target.value as RollType)}>
-            <option value="INITIATIVE">Iniciativa</option>
             <option value="STAMINA">Aguante</option>
             <option value="CHARACTERISTIC">Característica</option>
             <option value="CHARACTERISTIC_AND_SKILL">Característica + habilidad</option>
