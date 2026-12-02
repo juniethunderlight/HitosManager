@@ -572,9 +572,9 @@ button:disabled {
 
 .turn-list li {
   display: grid;
-  grid-template-columns: max-content 23px minmax(0, 1fr) auto auto;
+  grid-template-columns: 23px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   border-radius: 8px;
   padding: 8px;
   color: #52525b;
@@ -598,19 +598,48 @@ button:disabled {
 }
 
 .turn-participant-actions {
-  display: grid;
-  justify-items: start;
-  gap: 1px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .turn-action-button {
-  padding: 2px 3px;
-  font-size: 10px;
-  line-height: 1.2;
-  white-space: nowrap;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  color: #71717a;
+}
+
+.turn-action-button:hover {
+  background: #e4e4e7;
+  color: #27272a;
+}
+
+.turn-action-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.turn-action-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
 }
 
 .turn-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.turn-character-name {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -630,6 +659,8 @@ button:disabled {
 }
 
 .turn-now {
+  flex: 0 0 auto;
+  color: var(--color-primary);
   font-size: 10px;
   text-transform: uppercase;
 }

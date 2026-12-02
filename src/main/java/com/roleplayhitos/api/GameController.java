@@ -108,6 +108,11 @@ public class GameController {
         return gameService.setInitiative(id, request);
     }
 
+    @DeleteMapping("/turns/participants/{id}")
+    public TurnResponse removeTurnParticipant(@PathVariable String id) {
+        return gameService.removeTurnParticipant(id);
+    }
+
     @DeleteMapping("/turns")
     public TurnResponse resetTurns() {
         return gameService.resetTurns();
