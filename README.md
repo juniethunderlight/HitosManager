@@ -4,6 +4,9 @@ Aplicacion web para gestionar una mesa de rol del sistema Hitos, con una API RES
 
 Este proyecto parte de una aplicación de escritorio desarrollada en Java con JavaFX. Con ayuda de GitHub Copilot, la he migrado a una aplicación web con una interfaz en React y TypeScript y una API REST en Spring Boot. La migración toma como referencia el prototipo y los requisitos funcionales originales.
 
+<img width="1612" height="922" alt="image" src="https://github.com/user-attachments/assets/a5a80594-5b03-4882-aceb-ae71b2bf0f01" />
+
+
 ## Requisitos tecnicos
 
 - JDK 25
