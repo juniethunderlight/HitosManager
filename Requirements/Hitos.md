@@ -10,6 +10,8 @@ Las caracteristicas que utiliza el codigo son Fortaleza, Voluntad, Reflejos e In
 
 Las habilidades que utiliza son Forma Fisica, Combate, Interaccion, Percepcion, Subterfugio, Cultura y Profesion.
 
+Tanto las características como las habilidades van acompañadas de una frase denominada "aspecto" que la describe.
+
 ## Dados y resultados especiales
 
 Las tiradas utilizan tres dados de diez caras, con resultados del 1 al 10. El codigo los ordena de menor a mayor y los identifica como minimo (m), central (C) y maximo (M). En las pruebas de personaje se suma el dado central a la base de la prueba.

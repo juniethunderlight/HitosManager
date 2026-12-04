@@ -117,12 +117,77 @@ class GameControllerTest {
                 .andExpect(jsonPath("$.initiative").value(6))
                 .andExpect(jsonPath("$.stamina").value(6))
                 .andExpect(jsonPath("$.defense").value(10))
+                .andExpect(jsonPath("$.characteristicAspects.Fortaleza").value(""))
+                .andExpect(jsonPath("$.skillAspects.Combate").value(""))
                 .andReturn();
         String id = objectMapper
                 .readTree(result.getResponse().getContentAsString())
                 .get("id")
                 .asText();
         mockMvc.perform(delete("/api/characters/" + id)).andExpect(status().isOk());
+    }
+
+    @Test
+    void savesAndUsesCharacteristicAndSkillAspectsInRolls() throws Exception {
+        String id = createCharacter("Aspect test");
+        Map<String, String> characteristicAspects = Map.of(
+                "Fortaleza", "",
+                "Voluntad", "No para",
+                "Reflejos", "",
+                "Intelecto", "");
+        Map<String, String> skillAspects = Map.of(
+                "Forma_Fisica", "",
+                "Combate", "Siempre a la diana",
+                "Interaccion", "",
+                "Percepcion", "",
+                "Subterfugio", "",
+                "Cultura", "",
+                "Profesion", "");
+        try {
+            mockMvc.perform(put("/api/characters/" + id)
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "name", "Aspect test",
+                                    "characteristics", Map.of(
+                                            "Fortaleza", 4, "Voluntad", 4, "Reflejos", 4, "Intelecto", 4),
+                                    "skills", Map.of(
+                                            "Forma_Fisica", 5, "Combate", 5, "Interaccion", 5,
+                                            "Percepcion", 5, "Subterfugio", 5, "Cultura", 5, "Profesion", 5),
+                                    "characteristicAspects", characteristicAspects,
+                                    "skillAspects", skillAspects))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.characteristicAspects.Voluntad").value("No para"))
+                    .andExpect(jsonPath("$.skillAspects.Combate").value("Siempre a la diana"));
+            Path characterFile = Path.of("data", "characters", id + ".json");
+            assertTrue(Files.readString(characterFile).contains("No para"));
+            assertTrue(Files.readString(characterFile).contains("Siempre a la diana"));
+
+            mockMvc.perform(post("/api/characters/" + id + "/rolls")
+                            .contentType("application/json")
+                            .content("""
+                                    {"type":"CHARACTERISTIC_AND_SKILL","characteristic":"Voluntad","skill":"Combate"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.formula").value(
+                            org.hamcrest.Matchers.containsString("Voluntad: \"No para\"")))
+                    .andExpect(jsonPath("$.formula").value(
+                            org.hamcrest.Matchers.containsString("Combate: \"Siempre a la diana\"")));
+
+            mockMvc.perform(put("/api/characters/" + id)
+                            .contentType("application/json")
+                            .content("""
+                                    {
+                                      "name":"Aspect test",
+                                      "characteristics":{"Fortaleza":4,"Voluntad":4,"Reflejos":4,"Intelecto":4},
+                                      "skills":{"Forma_Fisica":5,"Combate":5,"Interaccion":5,"Percepcion":5,"Subterfugio":5,"Cultura":5,"Profesion":5}
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.characteristicAspects.Voluntad").value("No para"))
+                    .andExpect(jsonPath("$.skillAspects.Combate").value("Siempre a la diana"));
+        } finally {
+            mockMvc.perform(delete("/api/characters/" + id)).andExpect(status().isOk());
+        }
     }
 
     @Test

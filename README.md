@@ -75,10 +75,10 @@ Las fichas y el nivel de campana se conservan al cerrar la aplicacion. El combat
 - Consulta los niveles de campana y sus puntos: `GET /api/campaigns`.
 - Permite seleccionar el nivel de campana y plegar su panel de reglas; solo muestra los datos del nivel activo.
 - Muestra avisos amarillos cuando una ficha supera el maximo por atributo o no coincide con el presupuesto de puntos del nivel seleccionado; permite guardar la ficha y corregirla despues.
-- Guarda las fichas como archivos JSON y permite crear, eliminar y editar personajes y atributos.
+- Guarda las fichas como archivos JSON y permite crear, eliminar y editar personajes, atributos y sus aspectos.
 - Presenta las fichas en pestañas y permite crear, eliminar y cambiar el nombre de personajes.
 - Calcula iniciativa, aguante, resistencia, defensa, defensa desprevenido, CAC y DIS.
-- Permite lanzar aguante, una caracteristica o una caracteristica con habilidad desde cada ficha.
+- Permite lanzar aguante, una caracteristica o una caracteristica con habilidad desde cada ficha; las tiradas muestran los aspectos asociados.
 - Lanza tres dados de diez caras ordenados de menor a mayor: `GET /api/dice/roll`. Tambien informa de pifias y criticos.
 - El turn tracker permite elegir participantes, introducir iniciativas con tres dados o un total, y lanza automaticamente las iniciativas que falten al empezar el combate.
 - Muestra el total y los dados de cada participante; permite repetir o introducir su iniciativa y ajustar manualmente la de cualquier participante antes de avanzar al siguiente turno.
@@ -96,7 +96,7 @@ Las acciones conjuntas y la curacion siguen pendientes de implementacion.
 - `PUT /api/campaign`: selecciona el nivel con `{"level":"PEOPLE"}` (tambien `TITANS`, `HEROES` o `PROTAGONISTS`).
 - `GET /api/characters`: lista de fichas.
 - `POST /api/characters`: crea una ficha con nombre.
-- `PUT /api/characters/{id}`: actualiza nombre, caracteristicas y habilidades.
+- `PUT /api/characters/{id}`: actualiza nombre, caracteristicas, habilidades y sus aspectos (`characteristicAspects` y `skillAspects`).
 - `DELETE /api/characters/{id}`: borra la ficha y su fichero JSON.
 - `POST /api/characters/{id}/rolls`: realiza una tirada de aguante, caracteristica o caracteristica con habilidad.
 - `GET /api/turns`: consulta el orden y las iniciativas del combate.

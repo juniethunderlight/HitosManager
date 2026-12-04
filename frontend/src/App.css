@@ -445,17 +445,16 @@ button:disabled {
 }
 
 .attribute-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(72px, auto) 52px minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   margin: 6px 0;
   color: #52525b;
   font-size: 12px;
 }
 
 .attribute-row input {
-  width: 56px;
   border: 1px solid #d4d4d8;
   border-radius: 6px;
   background: #fff;
