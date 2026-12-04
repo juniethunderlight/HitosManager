@@ -15,7 +15,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
-import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -218,7 +217,7 @@ public class GameService {
         return toTurnResponse();
     }
 
-    public synchronized TurnResponse nextTurn(@NonNull NextTurnRequest request) {
+    public synchronized TurnResponse nextTurn(NextTurnRequest request) {
         if (!turnsStarted) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inicia el seguimiento de turnos primero.");
         }
@@ -230,7 +229,7 @@ public class GameService {
         if (roundComplete && currentTurn != turnOrder.size() - 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La ronda no ha llegado al final de la cola de turnos.");
         }
-        if (roundComplete && request.participantIds() != null) {
+        if (roundComplete && request != null && request.participantIds() != null) {
             return finishRound(request);
         }
         List<String> addedParticipantIds = request == null || request.addParticipantIds() == null
