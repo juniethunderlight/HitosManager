@@ -95,6 +95,8 @@ public class GameService {
                 request.name().trim(),
                 distributePoints(CHARACTERISTICS, campaignLevel.characterPoints(), campaignLevel.maximumValue()),
                 distributePoints(SKILLS, campaignLevel.skillPoints(), campaignLevel.maximumValue()),
+                emptyAspects(CHARACTERISTICS),
+                emptyAspects(SKILLS),
                 campaignLevel.drama());
         characterRepository.save(toFile(character));
         characters.put(id, character);
@@ -106,12 +108,20 @@ public class GameService {
         CharacterSheet character = findCharacter(id);
         validateAttributeValues(request.characteristics(), CHARACTERISTICS, "caracteristicas");
         validateAttributeValues(request.skills(), SKILLS, "habilidades");
+        Map<String, String> characteristicAspects = request.characteristicAspects() == null
+                ? character.characteristicAspects
+                : validateAspectValues(request.characteristicAspects(), CHARACTERISTICS, "aspectos de caracteristicas");
+        Map<String, String> skillAspects = request.skillAspects() == null
+                ? character.skillAspects
+                : validateAspectValues(request.skillAspects(), SKILLS, "aspectos de habilidades");
 
         CharacterSheet updated = new CharacterSheet(
                 character.id,
                 request.name().trim(),
                 new LinkedHashMap<>(request.characteristics()),
                 new LinkedHashMap<>(request.skills()),
+                characteristicAspects,
+                skillAspects,
                 character.drama);
         characterRepository.save(toFile(updated));
         characters.put(id, updated);
@@ -135,25 +145,29 @@ public class GameService {
         switch (request.type()) {
             case INITIATIVE -> {
                 base = initiativeBase(character);
-                formula = "Iniciativa (" + base + ") + dado central";
+                formula = "Iniciativa (" + describeAttribute(character, "Reflejos")
+                        + " + " + describeAttribute(character, "Intelecto") + " / 2 = " + base
+                        + ") + dado central";
             }
             case STAMINA -> {
                 base = character.characteristics.get("Fortaleza")
                         + character.characteristics.get("Voluntad") / 2;
-                formula = "Aguante (" + base + ") + dado central";
+                formula = "Aguante (" + describeAttribute(character, "Fortaleza")
+                        + " + " + describeAttribute(character, "Voluntad") + " / 2 = " + base
+                        + ") + dado central";
             }
             case CHARACTERISTIC -> {
                 int value = getAttribute(character.characteristics, request.characteristic(), "caracteristica");
                 base = value + campaignLevel.skillPoints() / 4;
-                formula = request.characteristic() + " (" + value + ") + media de habilidades ("
+                formula = describeAttribute(character, request.characteristic()) + " + media de habilidades ("
                         + campaignLevel.skillPoints() / 4 + ") + dado central";
             }
             case CHARACTERISTIC_AND_SKILL -> {
                 int characteristic = getAttribute(character.characteristics, request.characteristic(), "caracteristica");
                 int skill = getAttribute(character.skills, request.skill(), "habilidad");
                 base = characteristic + skill;
-                formula = request.characteristic() + " (" + characteristic + ") + "
-                        + request.skill() + " (" + skill + ") + dado central";
+                formula = describeAttribute(character, request.characteristic()) + " + "
+                        + describeAttribute(character, request.skill()) + " + dado central";
             }
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de tirada desconocido.");
         }
@@ -431,6 +445,8 @@ public class GameService {
                 file.name(),
                 new LinkedHashMap<>(file.characteristics()),
                 new LinkedHashMap<>(file.skills()),
+                storedAspects(file.characteristicAspects(), CHARACTERISTICS, "aspectos de caracteristicas"),
+                storedAspects(file.skillAspects(), SKILLS, "aspectos de habilidades"),
                 file.drama());
         if (characters.putIfAbsent(character.id, character) != null) {
             throw new IllegalStateException("El identificador de ficha esta duplicado: " + character.id);
@@ -443,6 +459,8 @@ public class GameService {
                 character.name,
                 character.characteristics,
                 character.skills,
+                character.characteristicAspects,
+                character.skillAspects,
                 character.drama);
     }
 
@@ -504,6 +522,49 @@ public class GameService {
         }
     }
 
+    private Map<String, String> emptyAspects(List<String> names) {
+        Map<String, String> aspects = new LinkedHashMap<>();
+        names.forEach(name -> aspects.put(name, ""));
+        return aspects;
+    }
+
+    private Map<String, String> storedAspects(Map<String, String> aspects, List<String> names, String label) {
+        if (aspects == null) {
+            return emptyAspects(names);
+        }
+        if (!aspects.keySet().equals(new LinkedHashSet<>(names))
+                || names.stream().anyMatch(name -> aspects.get(name) == null)) {
+            throw new IllegalStateException("La lista de " + label + " guardada no es valida.");
+        }
+        return new LinkedHashMap<>(aspects);
+    }
+
+    private Map<String, String> validateAspectValues(Map<String, String> aspects, List<String> names, String label) {
+        if (aspects == null || !aspects.keySet().equals(new LinkedHashSet<>(names))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La lista de " + label + " no es valida.");
+        }
+        for (String name : names) {
+            if (aspects.get(name) == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El aspecto de " + name + " no puede ser nulo.");
+            }
+        }
+        return new LinkedHashMap<>(aspects);
+    }
+
+    private String describeAttribute(CharacterSheet character, String name) {
+        Integer value = character.characteristics.get(name);
+        Map<String, String> aspects = character.characteristicAspects;
+        if (value == null) {
+            value = character.skills.get(name);
+            aspects = character.skillAspects;
+        }
+        String aspect = aspects.get(name);
+        String description = aspect == null || aspect.isBlank()
+                ? name
+                : name + ": \"" + aspect.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return description + " (" + value + ")";
+    }
+
     private int getAttribute(Map<String, Integer> attributes, String name, String label) {
         Integer value = attributes.get(name);
         if (value == null) {
@@ -534,6 +595,8 @@ public class GameService {
                 character.name,
                 Map.copyOf(character.characteristics),
                 Map.copyOf(character.skills),
+                Map.copyOf(character.characteristicAspects),
+                Map.copyOf(character.skillAspects),
                 character.drama,
                 reflexes + intellect / 2,
                 stamina,
@@ -672,7 +735,9 @@ public class GameService {
     public record UpdateCharacterRequest(
             @NotBlank String name,
             @NotNull Map<String, Integer> characteristics,
-            @NotNull Map<String, Integer> skills) {
+            @NotNull Map<String, Integer> skills,
+            Map<String, String> characteristicAspects,
+            Map<String, String> skillAspects) {
     }
 
     public record CreateCharacterRequest(@NotBlank String name) {
@@ -683,6 +748,8 @@ public class GameService {
             String name,
             Map<String, Integer> characteristics,
             Map<String, Integer> skills,
+            Map<String, String> characteristicAspects,
+            Map<String, String> skillAspects,
             int drama,
             int initiative,
             int stamina,
@@ -791,6 +858,8 @@ public class GameService {
         private final String name;
         private final Map<String, Integer> characteristics;
         private final Map<String, Integer> skills;
+        private final Map<String, String> characteristicAspects;
+        private final Map<String, String> skillAspects;
         private final int drama;
 
         private CharacterSheet(
@@ -798,11 +867,15 @@ public class GameService {
                 String name,
                 Map<String, Integer> characteristics,
                 Map<String, Integer> skills,
+                Map<String, String> characteristicAspects,
+                Map<String, String> skillAspects,
                 int drama) {
             this.id = id;
             this.name = name;
             this.characteristics = characteristics;
             this.skills = skills;
+            this.characteristicAspects = characteristicAspects;
+            this.skillAspects = skillAspects;
             this.drama = drama;
         }
     }

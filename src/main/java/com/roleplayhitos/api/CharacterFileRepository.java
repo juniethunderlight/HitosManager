@@ -110,6 +110,8 @@ public class CharacterFileRepository {
             String name,
             Map<String, Integer> characteristics,
             Map<String, Integer> skills,
+            Map<String, String> characteristicAspects,
+            Map<String, String> skillAspects,
             int drama) {
     }
 }

@@ -6,6 +6,14 @@ Este documento describe como la aplicacion crea, edita y guarda fichas. Las cara
 
 Cada ficha incluye un nombre, las caracteristicas y habilidades indicadas en [Hitos.md](./Hitos.md), y los puntos de Drama iniciales del nivel de campana activo.
 
+A la izquierda de cada característica o habilidad aparece el campo numérico editable. A la derecha, un campo de texto editable con el aspecto que la acompaña que por defecto estará en blanco hasta que el usuario lo introduzca. El aspecto se tiene en cuenta también para las tiradas, apareciendo textualmente cuando un personaje vaya a realizar una acción.
+
+Ejemplo: 
+Acción
+Característica + habilidad
+Voluntad: "No para"
+Combate: "Siempre a la diana"
+
 Al crear una ficha, el codigo reparte por igual los presupuestos de caracteristicas y habilidades del nivel activo. Si quedan puntos sobrantes, asigna uno adicional a los primeros atributos de cada lista hasta repartirlos todos. Los presupuestos se detallan en [NivelPartida.md](./NivelPartida.md).
 
 ## Edicion y validacion

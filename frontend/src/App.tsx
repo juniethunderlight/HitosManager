@@ -22,6 +22,8 @@ type Character = {
   name: string
   characteristics: Record<string, number>
   skills: Record<string, number>
+  characteristicAspects: Record<string, string>
+  skillAspects: Record<string, string>
   drama: number
   initiative: number
   stamina: number
@@ -272,6 +274,14 @@ function App() {
     }))
   }
 
+  function updateAspect(id: string, group: AttributeGroup, name: string, value: string) {
+    const aspectGroup = group === 'characteristics' ? 'characteristicAspects' : 'skillAspects'
+    updateCharacter(id, (character) => ({
+      ...character,
+      [aspectGroup]: { ...character[aspectGroup], [name]: value },
+    }))
+  }
+
   async function saveCharacter(character: Character) {
     setError('')
     setBusyCharacter(character.id)
@@ -282,6 +292,8 @@ function App() {
           name: character.name,
           characteristics: character.characteristics,
           skills: character.skills,
+          characteristicAspects: character.characteristicAspects,
+          skillAspects: character.skillAspects,
         }),
       })
       setCharactersData((current) =>
@@ -942,6 +954,9 @@ function App() {
                 onAttributeChange={(group, name, value) =>
                   updateAttribute(selectedCharacter.id, group, name, value)
                 }
+                onAspectChange={(group, name, value) =>
+                  updateAspect(selectedCharacter.id, group, name, value)
+                }
                 onSave={() => void saveCharacter(selectedCharacter)}
                 onRoll={(payload) => void rollForCharacter(selectedCharacter.id, payload)}
               />
@@ -1189,6 +1204,7 @@ type CharacterCardProps = {
   roll?: RollResponse
   onNameChange: (name: string) => void
   onAttributeChange: (group: AttributeGroup, name: string, value: number) => void
+  onAspectChange: (group: AttributeGroup, name: string, value: string) => void
   onSave: () => void
   onRoll: (payload: RollRequest) => void
 }
@@ -1200,6 +1216,7 @@ function CharacterCard({
   roll,
   onNameChange,
   onAttributeChange,
+  onAspectChange,
   onSave,
   onRoll,
 }: CharacterCardProps) {
@@ -1236,17 +1253,21 @@ function CharacterCard({
           title="Características"
           names={characteristics}
           values={character.characteristics}
+          aspects={character.characteristicAspects}
           total={characterPointTotal}
           expected={character.characterPoints}
           onChange={(name, value) => onAttributeChange('characteristics', name, value)}
+          onAspectChange={(name, value) => onAspectChange('characteristics', name, value)}
         />
         <AttributeEditor
           title="Habilidades"
           names={skills}
           values={character.skills}
+          aspects={character.skillAspects}
           total={skillPointTotal}
           expected={character.skillPoints}
           onChange={(name, value) => onAttributeChange('skills', name, value)}
+          onAspectChange={(name, value) => onAspectChange('skills', name, value)}
         />
       </div>
 
@@ -1273,7 +1294,11 @@ function CharacterCard({
           <label>
             Característica
             <select value={characteristic} onChange={(event) => setCharacteristic(event.target.value)}>
-              {characteristics.map((name) => <option key={name} value={name}>{name}</option>)}
+              {characteristics.map((name) => (
+                <option key={name} value={name}>
+                  {name}{character.characteristicAspects[name] ? `: "${character.characteristicAspects[name]}"` : ''}
+                </option>
+              ))}
             </select>
           </label>
         )}
@@ -1282,7 +1307,9 @@ function CharacterCard({
             Habilidad
             <select value={skill} onChange={(event) => setSkill(event.target.value)}>
               {skills.map((name) => (
-                <option key={name} value={name}>{attributeLabels[name] ?? name}</option>
+                <option key={name} value={name}>
+                  {attributeLabels[name] ?? name}{character.skillAspects[name] ? `: "${character.skillAspects[name]}"` : ''}
+                </option>
               ))}
             </select>
           </label>
@@ -1314,18 +1341,22 @@ type AttributeEditorProps = {
   title: string
   names: string[]
   values: Record<string, number>
+  aspects: Record<string, string>
   total: number
   expected: number
   onChange: (name: string, value: number) => void
+  onAspectChange: (name: string, value: string) => void
 }
 
 function AttributeEditor({
   title,
   names,
   values,
+  aspects,
   total,
   expected,
   onChange,
+  onAspectChange,
 }: AttributeEditorProps) {
   return (
     <fieldset className="attribute-editor">
@@ -1342,6 +1373,13 @@ function AttributeEditor({
             max="12"
             value={values[name] ?? 0}
             onChange={(event) => onChange(name, Number(event.target.value))}
+          />
+          <input
+            aria-label={`Aspecto de ${attributeLabels[name] ?? name} (${title})`}
+            type="text"
+            placeholder="Aspecto"
+            value={aspects[name] ?? ''}
+            onChange={(event) => onAspectChange(name, event.target.value)}
           />
         </label>
       ))}
