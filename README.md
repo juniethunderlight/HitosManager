@@ -16,6 +16,7 @@ Este proyecto parte de una aplicación de escritorio desarrollada en Java con Ja
 ## Documentacion
 
 - [Reglas del sistema Hitos](./Requirements/Hitos.md)
+- [Críticos y pifias](./Requirements/ResultadosEspeciales.md)
 - [Funcionamiento de las fichas](./Requirements/Fichas.md)
 - [Niveles de campana](./Requirements/NivelPartida.md)
 - [Turnos y turn tracker](./Requirements/Turnos.md)
@@ -63,7 +64,7 @@ Abre `http://localhost:5173` en el navegador. Vite reenvia las peticiones `/api`
 
 Si Vite indica `Found another Vite dev process`, significa que el frontend ya se encuentra ejecutandose. En ese caso no debes iniciar otro servidor:
 
-1. Abre `http://127.0.0.1:5173` o `http://localhost:5173`.
+1. Abre `http://localhost:5173`.
 2. Si quieres reiniciar el servidor, pulsa `Ctrl+C` en la terminal donde estaba ejecutandose Vite y vuelve a ejecutar `npm run dev`.
 
 No necesitas activar un entorno virtual de Python para ejecutar HitosManager. El entorno anterior corresponde a otro proyecto y no afecta a Maven ni a Vite.
